@@ -1,0 +1,42 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --foreground-rgb: 31, 45, 31;
+  --background-start-rgb: 244, 247, 244;
+  --background-end-rgb: 244, 247, 244;
+}
+
+body {
+  color: rgb(var(--foreground-rgb));
+  background-color: #F4F7F4;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #E5ECE5;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #A5BEA5;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #7D9E7D;
+}
+
+/* Selection */
+::selection {
+  background-color: #CBD9CB;
+  color: #1F2D1F;
+}
