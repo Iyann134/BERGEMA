@@ -4,6 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { generateTicketCode } from '@/lib/utils/ticketGenerator';
 
 export const runtime = 'nodejs'; // sharp membutuhkan nodejs runtime
+export const dynamic = 'force-dynamic';
 
 export async function POST(request) {
   try {
@@ -137,7 +138,7 @@ export async function POST(request) {
         description,
         image_url: imageUrl,
         status: 'PENDING',
-        is_public: false,
+        is_public: true,
         upvotes: 0,
       })
       .select()

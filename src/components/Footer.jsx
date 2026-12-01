@@ -1,6 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
-import { ShieldCheck, Megaphone, Lock, ArrowUpRight } from 'lucide-react';
+import { ShieldCheck, Megaphone } from 'lucide-react';
 
 export default function Footer() {
   const currentYear = new Date().getFullYear();
@@ -61,23 +61,11 @@ export default function Footer() {
           </div>
         </div>
 
-        {/* Bottom Bar with subtle admin link */}
+        {/* Bottom Bar */}
         <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-sage-600">
           <p>
             &copy; {currentYear} BERGEMA. Dikelola untuk keterbukaan &amp; kemajuan civitas akademika.
           </p>
-
-          <div className="flex items-center gap-4">
-            {/* Tautan halus menuju Portal Admin */}
-            <Link
-              href="/admin/login"
-              className="inline-flex items-center gap-1 text-[11px] text-sage-600/80 hover:text-sage-900 hover:underline transition-colors"
-            >
-              <Lock size={12} className="opacity-70" />
-              <span>Portal Admin BERGEMA</span>
-              <ArrowUpRight size={11} className="opacity-70" />
-            </Link>
-          </div>
         </div>
       </div>
     </footer>

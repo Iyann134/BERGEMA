@@ -3,16 +3,23 @@ import { createAdminClient } from '@/lib/supabase/admin';
 
 // In-memory rate limiting map: ip:aspirationId -> timestamp
 const rateLimitMap = new Map();
-const RATE_LIMIT_WINDOW_MS = 60 * 1000; // 1 menit per ID dari IP yang sama
+const RATE_LIMIT_WINDOW_MS = 2 * 1000; // Cooldown 2 detik per ID dari IP yang sama agar tidak spam klik berulang
 
 export async function POST(request) {
   try {
     const body = await request.json();
-    const { aspiration_id } = body;
+    const { aspiration_id, action = 'upvote' } = body;
 
     if (!aspiration_id) {
       return NextResponse.json(
         { success: false, error: 'Aspiration ID wajib disertakan.' },
+        { status: 400 }
+      );
+    }
+
+    if (action !== 'upvote' && action !== 'unvote') {
+      return NextResponse.json(
+        { success: false, error: 'Aksi dukungan tidak valid.' },
         { status: 400 }
       );
     }
@@ -40,7 +47,7 @@ export async function POST(request) {
         return NextResponse.json(
           {
             success: false,
-            error: 'Anda baru saja memberikan dukungan pada aspirasi ini. Silakan tunggu beberapa saat.',
+            error: 'Terlalu cepat. Silakan tunggu sebentar sebelum mengubah dukungan.',
           },
           { status: 429 }
         );
@@ -50,9 +57,11 @@ export async function POST(request) {
     rateLimitMap.set(rateKey, now);
 
     const supabase = createAdminClient();
+    const isUnvote = action === 'unvote';
+    const rpcName = isUnvote ? 'decrement_upvote' : 'increment_upvote';
 
-    // Coba panggil RPC increment_upvote
-    const { data: rpcData, error: rpcError } = await supabase.rpc('increment_upvote', {
+    // Coba panggil RPC increment_upvote / decrement_upvote
+    const { data: rpcData, error: rpcError } = await supabase.rpc(rpcName, {
       target_aspiration_id: aspiration_id,
     });
 
@@ -60,7 +69,7 @@ export async function POST(request) {
       return NextResponse.json({
         success: true,
         upvotes: rpcData,
-        message: 'Dukungan berhasil ditambahkan.',
+        message: isUnvote ? 'Dukungan berhasil dibatalkan.' : 'Dukungan berhasil ditambahkan.',
       });
     }
 
@@ -78,7 +87,10 @@ export async function POST(request) {
       );
     }
 
-    const nextUpvotes = (currentData.upvotes || 0) + 1;
+    const nextUpvotes = isUnvote
+      ? Math.max(0, (currentData.upvotes || 0) - 1)
+      : (currentData.upvotes || 0) + 1;
+
     const { error: updateErr } = await supabase
       .from('aspirations')
       .update({ upvotes: nextUpvotes })
@@ -94,7 +106,7 @@ export async function POST(request) {
     return NextResponse.json({
       success: true,
       upvotes: nextUpvotes,
-      message: 'Dukungan berhasil ditambahkan.',
+      message: isUnvote ? 'Dukungan berhasil dibatalkan.' : 'Dukungan berhasil ditambahkan.',
     });
   } catch (error) {
     console.error('Upvote API error:', error);

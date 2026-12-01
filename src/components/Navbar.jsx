@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ShieldCheck, Megaphone, Newspaper, Search, Menu, X } from 'lucide-react';
+import { ShieldCheck, Megaphone, Newspaper, Search, Menu, X, Lock } from 'lucide-react';
 import { cn } from '@/lib/utils/cn';
 
 export default function Navbar() {
@@ -69,6 +69,19 @@ export default function Navbar() {
             <Search size={15} className="text-sage-600" />
             <span>Lacak Tiket</span>
           </Link>
+
+          <Link
+            href="/admin/login"
+            className={cn(
+              'flex items-center gap-1.5 ml-1 px-3.5 py-2 rounded-xl text-sm font-semibold transition-colors shadow-sm border',
+              pathname?.startsWith('/admin')
+                ? 'bg-sage-700 text-white border-sage-800'
+                : 'border-sage-300 bg-sage-100/80 text-sage-800 hover:bg-sage-200 hover:text-sage-900'
+            )}
+          >
+            <Lock size={14} />
+            <span>Login Admin</span>
+          </Link>
         </nav>
 
         {/* Mobile Hamburger Button */}
@@ -118,6 +131,20 @@ export default function Navbar() {
           >
             <Search size={18} className="text-sage-600" />
             <span>Lacak Status Tiket BM-</span>
+          </Link>
+
+          <Link
+            href="/admin/login"
+            onClick={() => setMobileMenuOpen(false)}
+            className={cn(
+              'flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold border transition-colors',
+              pathname?.startsWith('/admin')
+                ? 'bg-sage-700 text-white border-sage-800'
+                : 'text-sage-800 bg-sage-100/80 hover:bg-sage-200 border-sage-300'
+            )}
+          >
+            <Lock size={18} />
+            <span>Login Admin</span>
           </Link>
         </div>
       )}

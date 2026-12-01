@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import StatusBadge from '@/components/StatusBadge';
 import UpvoteButton from '@/components/UpvoteButton';
+import { createClient } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils/cn';
 
 export default function PublicWallPage() {
@@ -39,7 +40,9 @@ export default function PublicWallPage() {
           queryParams.set('status', statusFilter);
         }
 
-        const res = await fetch(`/api/aspirations?${queryParams.toString()}`);
+        const res = await fetch(`/api/aspirations?${queryParams.toString()}`, {
+          cache: 'no-store',
+        });
         const json = await res.json();
 
         if (json.success && Array.isArray(json.data)) {
@@ -57,6 +60,64 @@ export default function PublicWallPage() {
 
     fetchPublicWall();
   }, [statusFilter]);
+
+  // Realtime subscription untuk update jumlah dukungan (upvote), status, dan aspirasi baru
+  useEffect(() => {
+    const supabase = createClient();
+    const channel = supabase
+      .channel('public-wall-aspirations')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'aspirations' },
+        (payload) => {
+          if (payload.eventType === 'INSERT') {
+            const newItem = payload.new;
+            if (!newItem?.is_public) return;
+            if (statusFilter !== 'ALL' && newItem.status !== statusFilter) return;
+            setAspirations((prev) => {
+              if (prev.some((item) => item.id === newItem.id)) return prev;
+              return [newItem, ...prev];
+            });
+          } else if (payload.eventType === 'UPDATE') {
+            const updated = payload.new;
+            setAspirations((prev) => {
+              const exists = prev.some((item) => item.id === updated.id);
+              const matchesFilter =
+                updated.is_public &&
+                (statusFilter === 'ALL' || updated.status === statusFilter);
+
+              if (!matchesFilter) {
+                return exists ? prev.filter((item) => item.id !== updated.id) : prev;
+              }
+
+              if (exists) {
+                return prev.map((item) => (item.id === updated.id ? updated : item));
+              }
+
+              return [updated, ...prev];
+            });
+          } else if (payload.eventType === 'DELETE') {
+            const deletedId = payload.old?.id;
+            if (deletedId) {
+              setAspirations((prev) => prev.filter((item) => item.id !== deletedId));
+            }
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [statusFilter]);
+
+  const handleUpvoteSuccess = (aspirationId, newUpvotes) => {
+    setAspirations((prev) =>
+      prev.map((item) =>
+        item.id === aspirationId ? { ...item, upvotes: newUpvotes } : item
+      )
+    );
+  };
 
   // Filter & Sort Client Side
   const filteredAspirations = aspirations
@@ -239,6 +300,7 @@ export default function PublicWallPage() {
                 <UpvoteButton
                   aspirationId={item.id}
                   initialUpvotes={item.upvotes || 0}
+                  onUpvoteSuccess={handleUpvoteSuccess}
                 />
 
                 <Link

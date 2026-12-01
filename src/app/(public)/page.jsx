@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import StatusBadge from '@/components/StatusBadge';
 import UpvoteButton from '@/components/UpvoteButton';
+import { createClient } from '@/lib/supabase/client';
 
 export default function HomePage() {
   const router = useRouter();
@@ -57,7 +58,9 @@ export default function HomePage() {
   useEffect(() => {
     async function loadPublicData() {
       try {
-        const res = await fetch('/api/aspirations?public=true&limit=3');
+        const res = await fetch('/api/aspirations?public=true&limit=3', {
+          cache: 'no-store',
+        });
         const json = await res.json();
         if (json.success && Array.isArray(json.data)) {
           setFeaturedAspirations(json.data);
@@ -79,7 +82,54 @@ export default function HomePage() {
     }
 
     loadPublicData();
+
+    // Realtime subscription untuk sorotan mading publik di beranda
+    const supabase = createClient();
+    const channel = supabase
+      .channel('home-featured-aspirations')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'aspirations' },
+        (payload) => {
+          if (payload.eventType === 'INSERT') {
+            const newItem = payload.new;
+            if (!newItem?.is_public) return;
+            setFeaturedAspirations((prev) => {
+              if (prev.some((item) => item.id === newItem.id)) return prev;
+              return [newItem, ...prev].slice(0, 3);
+            });
+          } else if (payload.eventType === 'UPDATE') {
+            const updated = payload.new;
+            setFeaturedAspirations((prev) => {
+              if (!updated.is_public) {
+                return prev.filter((item) => item.id !== updated.id);
+              }
+              return prev.map((item) => (item.id === updated.id ? updated : item));
+            });
+          } else if (payload.eventType === 'DELETE') {
+            const deletedId = payload.old?.id;
+            if (deletedId) {
+              setFeaturedAspirations((prev) =>
+                prev.filter((item) => item.id !== deletedId)
+              );
+            }
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, []);
+
+  const handleUpvoteSuccess = (aspirationId, newUpvotes) => {
+    setFeaturedAspirations((prev) =>
+      prev.map((item) =>
+        item.id === aspirationId ? { ...item, upvotes: newUpvotes } : item
+      )
+    );
+  };
 
   // Handle Gambar Terpilih
   const handleImageChange = (e) => {
@@ -691,6 +741,7 @@ export default function HomePage() {
                   <UpvoteButton
                     aspirationId={item.id}
                     initialUpvotes={item.upvotes || 0}
+                    onUpvoteSuccess={handleUpvoteSuccess}
                   />
 
                   <Link

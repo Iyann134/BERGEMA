@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS public.aspirations (
     description TEXT NOT NULL,
     image_url TEXT NULL,
     status VARCHAR(30) NOT NULL DEFAULT 'PENDING',
-    is_public BOOLEAN NOT NULL DEFAULT FALSE,
+    is_public BOOLEAN NOT NULL DEFAULT TRUE,
     upvotes INT NOT NULL DEFAULT 0,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     
@@ -43,9 +43,17 @@ CREATE INDEX IF NOT EXISTS idx_aspirations_created_at ON public.aspirations(crea
 CREATE INDEX IF NOT EXISTS idx_aspiration_logs_aspiration_id ON public.aspiration_logs(aspiration_id);
 CREATE INDEX IF NOT EXISTS idx_aspiration_logs_created_at ON public.aspiration_logs(created_at ASC);
 
--- 5. Enable Row Level Security (RLS)
+-- 5. Enable Row Level Security (RLS) & Grant Table Privileges
 ALTER TABLE public.aspirations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.aspiration_logs ENABLE ROW LEVEL SECURITY;
+
+-- Grant Schema & Table Privileges (Wajib agar role anon, authenticated, dan service_role dapat mengakses tabel)
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+GRANT SELECT, INSERT ON TABLE public.aspirations TO anon;
+GRANT SELECT, INSERT ON TABLE public.aspiration_logs TO anon;
+GRANT ALL ON TABLE public.aspirations TO authenticated, service_role;
+GRANT ALL ON TABLE public.aspiration_logs TO authenticated, service_role;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated, service_role;
 
 -- --------------------------------------------------------------------
 -- 6. RLS Policies: aspirations
@@ -132,8 +140,28 @@ BEGIN
 END;
 $$;
 
--- Berikan izin eksekusi ke anon & authenticated
-GRANT EXECUTE ON FUNCTION public.increment_upvote(UUID) TO anon, authenticated;
+-- Berikan izin eksekusi ke anon, authenticated & service_role
+GRANT EXECUTE ON FUNCTION public.increment_upvote(UUID) TO anon, authenticated, service_role;
+
+-- Stored Procedure: Safe Upvote Decrement / Unvote (Atomic, minimal 0)
+CREATE OR REPLACE FUNCTION public.decrement_upvote(target_aspiration_id UUID)
+RETURNS INT
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+DECLARE
+    new_upvote_count INT;
+BEGIN
+    UPDATE public.aspirations
+    SET upvotes = GREATEST(0, upvotes - 1)
+    WHERE id = target_aspiration_id
+    RETURNING upvotes INTO new_upvote_count;
+
+    RETURN new_upvote_count;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.decrement_upvote(UUID) TO anon, authenticated, service_role;
 
 -- --------------------------------------------------------------------
 -- 9. Storage Bucket Setup: aspiration-attachments
@@ -157,3 +185,20 @@ WITH CHECK (bucket_id = 'aspiration-attachments');
 CREATE POLICY "Admin Delete Aspiration Attachments"
 ON storage.objects FOR DELETE
 USING (bucket_id = 'aspiration-attachments' AND auth.role() = 'authenticated');
+
+-- --------------------------------------------------------------------
+-- 10. Enable Supabase Realtime for aspirations
+-- --------------------------------------------------------------------
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_publication_tables
+        WHERE pubname = 'supabase_realtime'
+          AND schemaname = 'public'
+          AND tablename = 'aspirations'
+    ) THEN
+        ALTER PUBLICATION supabase_realtime ADD TABLE public.aspirations;
+    END IF;
+END
+$$;
